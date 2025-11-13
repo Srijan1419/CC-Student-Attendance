@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+
+        .date-input {
+            padding: 10px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 16px;
+        }
+
+        button {
+            padding: 10px 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            text-align: center;
+        }
+
+        .stat-card h3 {
+            color: #666;
+            font-size: 14px;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+        }
+
+        .stat-card .number {
+            color: #667eea;
+            font-size: 36px;
+            font-weight: bold;
+        }
+
+        .content {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        thead {
+            background: #f8f9fa;
+        }
+
+        th, td {
+            padding: 15px;
+            text-align: left;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        th {
+            font-weight: 600;
+            color: #333;
+        }
+
+        tbody tr:hover {
+            background: #f8f9fa;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .badge.present {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .message {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .message.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .message.info {
+            background: #d1ecf1;
+            color: #0c5460;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+
+        .link {
+            text-align: center;
+            margin-top: 20px;
+        }
+
+        .link a {
+            color: #667eea;
+            text-decoration: none;
+            font-weight: 500;
+        }
+
+        .link a:hover {
+            text-decoration: underline;
+        }
+
+        #attendanceChart {
+            max-height: 300px;
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 Attendance Dashboard</h1>
+            <div class="controls">
+                <input type="date" id="dateInput" class="date-input">
+                <button onclick="loadAttendance()">Load Attendance</button>
+                <button onclick="setToday()">Today</button>
+                <button onclick="exportCSV()">Export CSV</button>
+            </div>
+        </div>
+
+        <div class="stats">
+            <div class="stat-card">
+                <h3>Total Present</h3>
+                <div class="number" id="totalPresent">0</div>
+            </div>
+            <div class="stat-card">
+                <h3>Selected Date</h3>
+                <div class="number" id="selectedDate" style="font-size: 20px;">-</div>
+            </div>
+            <div class="stat-card">
+                <h3>Last Updated</h3>
+                <div class="number" id="lastUpdated" style="font-size: 16px;">-</div>
+            </div>
+        </div>
+
+        <div class="content">
+            <div id="message"></div>
+            <div id="loading" class="loading" style="display: none;">
+                Loading attendance data...
+            </div>
+            
+            <div id="chartContainer" style="display: none;">
+                <canvas id="attendanceChart"></canvas>
+            </div>
+
+            <div id="tableContainer" style="display: none;">
+                <h2>Attendance Records</h2>
+                <table id="attendanceTable">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Student ID</th>
+                            <th>Name</th>
+                            <th>Check-In Time</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="attendanceBody">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="link">
+            <a href="index.html">← Back to Check-In</a>
+        </div>
+    </div>
+
+    <script>
+        // TODO: Replace with your actual API Gateway URL after deployment
+        const API_BASE_URL = '<API_BASE_URL>';
+        
+        let currentData = [];
+        let chart = null;
+
+        // Set today's date on page load
+        window.addEventListener('load', () => {
+            setToday();
+        });
+
+        function setToday() {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('dateInput').value = today;
+            loadAttendance();
+        }
+
+        async function loadAttendance() {
+            const date = document.getElementById('dateInput').value;
+            
+            if (!date) {
+                showMessage('Please select a date', 'error');
+                return;
+            }
+
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('tableContainer').style.display = 'none';
+            document.getElementById('chartContainer').style.display = 'none';
+            document.getElementById('message').innerHTML = '';
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/attendance?date=${date}`);
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Failed to load attendance');
+                }
+
+                currentData = data.records || [];
+                displayAttendance(date, currentData);
+                document.getElementById('loading').style.display = 'none';
+
+            } catch (error) {
+                document.getElementById('loading').style.display = 'none';
+                showMessage(`Error: ${error.message}. Please check API_BASE_URL configuration.`, 'error');
+                console.error('Load attendance error:', error);
+            }
+        }
+
+        function displayAttendance(date, records) {
+            // Update stats
+            document.getElementById('totalPresent').textContent = records.length;
+            document.getElementById('selectedDate').textContent = date;
+            document.getElementById('lastUpdated').textContent = new Date().toLocaleTimeString();
+
+            if (records.length === 0) {
+                showMessage('No attendance records found for this date', 'info');
+                return;
+            }
+
+            // Display table
+            const tbody = document.getElementById('attendanceBody');
+            tbody.innerHTML = '';
+
+            records.forEach((record, index) => {
+                const row = tbody.insertRow();
+                row.innerHTML = `
+                    <td>${index + 1}</td>
+                    <td>${record.studentId}</td>
+                    <td>${record.name}</td>
+                    <td>${formatTimestamp(record.timestamp)}</td>
+                    <td><span class="badge present">${record.status}</span></td>
+                `;
+            });
+
+            document.getElementById('tableContainer').style.display = 'block';
+
+            // Create chart
+            createChart(records);
+        }
+
+        function createChart(records) {
+            // Group by hour
+            const hourCounts = {};
+            records.forEach(record => {
+                const hour = new Date(record.timestamp).getHours();
+                hourCounts[hour] = (hourCounts[hour] || 0) + 1;
+            });
+
+            const hours = Object.keys(hourCounts).sort((a, b) => a - b);
+            const counts = hours.map(h => hourCounts[h]);
+
+            const ctx = document.getElementById('attendanceChart');
+            document.getElementById('chartContainer').style.display = 'block';
+
+            if (chart) {
+                chart.destroy();
+            }
+
+            chart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: hours.map(h => `${h}:00`),
+                    datasets: [{
+                        label: 'Check-ins per Hour',
+                        data: counts,
+                        backgroundColor: 'rgba(102, 126, 234, 0.6)',
+                        borderColor: 'rgba(102, 126, 234, 1)',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                stepSize: 1
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function formatTimestamp(timestamp) {
+            const date = new Date(timestamp);
+            return date.toLocaleTimeString('en-US', { 
+                hour: '2-digit', 
+                minute: '2-digit',
+                hour12: true 
+            });
+        }
+
+        function showMessage(text, type) {
+            const messageEl = document.getElementById('message');
+            messageEl.innerHTML = `<div class="message ${type}">${text}</div>`;
+        }
+
+        function exportCSV() {
+            if (currentData.length === 0) {
+                showMessage('No data to export', 'error');
+                return;
+            }
+
+            const date = document.getElementById('dateInput').value;
+            let csv = 'Student ID,Name,Timestamp,Status\n';
+            
+            currentData.forEach(record => {
+                csv += `${record.studentId},${record.name},${record.timestamp},${record.status}\n`;
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `attendance_${date}.csv`;
+            a.click();
+            window.URL.revokeObjectURL(url);
+        }
+    </script>
+</body>
+</html>

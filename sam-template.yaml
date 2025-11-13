@@ -1,0 +1,81 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Cloud-Enabled Attendance System - Serverless Application
+
+Globals:
+  Function:
+    Runtime: java11
+    MemorySize: 512
+    Timeout: 30
+    Environment:
+      Variables:
+        ATT_TABLE: !Ref AttendanceTable
+
+Resources:
+  # DynamoDB Table
+  AttendanceTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: Attendance
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+
+  # Check-in Lambda Function
+  CheckInFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: AttendanceCheckIn
+      Handler: com.example.attendance.CheckInHandler::handleRequest
+      CodeUri: target/attendance-system-1.0-SNAPSHOT.jar
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AttendanceTable
+      Events:
+        CheckInApi:
+          Type: Api
+          Properties:
+            Path: /checkin
+            Method: POST
+
+  # Report Lambda Function
+  ReportFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: AttendanceReport
+      Handler: com.example.attendance.ReportHandler::handleRequest
+      CodeUri: target/attendance-system-1.0-SNAPSHOT.jar
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref AttendanceTable
+      Events:
+        ReportApi:
+          Type: Api
+          Properties:
+            Path: /attendance
+            Method: GET
+
+Outputs:
+  ApiEndpoint:
+    Description: API Gateway endpoint URL
+    Value: !Sub 'https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/'
+  
+  AttendanceTableName:
+    Description: DynamoDB table name
+    Value: !Ref AttendanceTable
+  
+  CheckInFunctionArn:
+    Description: Check-in Lambda Function ARN
+    Value: !GetAtt CheckInFunction.Arn
+  
+  ReportFunctionArn:
+    Description: Report Lambda Function ARN
+    Value: !GetAtt ReportFunction.Arn

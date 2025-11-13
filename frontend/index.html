@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance Check-In</title>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            max-width: 600px;
+            width: 100%;
+        }
+
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 10px;
+            font-size: 2em;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+        }
+
+        .tabs {
+            display: flex;
+            margin-bottom: 30px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+
+        .tab {
+            flex: 1;
+            padding: 15px;
+            text-align: center;
+            cursor: pointer;
+            background: none;
+            border: none;
+            font-size: 16px;
+            color: #666;
+            transition: all 0.3s;
+        }
+
+        .tab.active {
+            color: #667eea;
+            border-bottom: 3px solid #667eea;
+            font-weight: bold;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        #qr-reader {
+            border: 2px solid #667eea;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 20px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 500;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .message {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            display: none;
+        }
+
+        .message.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .message.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .link {
+            text-align: center;
+            margin-top: 20px;
+        }
+
+        .link a {
+            color: #667eea;
+            text-decoration: none;
+            font-weight: 500;
+        }
+
+        .link a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📋 Attendance System</h1>
+        <p class="subtitle">Scan QR or Manual Check-In</p>
+
+        <div class="tabs">
+            <button class="tab active" onclick="switchTab('qr')">QR Scanner</button>
+            <button class="tab" onclick="switchTab('manual')">Manual Entry</button>
+        </div>
+
+        <!-- QR Scanner Tab -->
+        <div id="qr-tab" class="tab-content active">
+            <div id="qr-reader"></div>
+            <p style="text-align: center; color: #666;">
+                Scan QR code with format: <code>{"studentId":"S001","name":"John Doe"}</code>
+            </p>
+        </div>
+
+        <!-- Manual Entry Tab -->
+        <div id="manual-tab" class="tab-content">
+            <form id="checkin-form">
+                <div class="form-group">
+                    <label for="studentId">Student ID</label>
+                    <input type="text" id="studentId" name="studentId" required placeholder="e.g., S001">
+                </div>
+                <div class="form-group">
+                    <label for="name">Full Name</label>
+                    <input type="text" id="name" name="name" required placeholder="e.g., John Doe">
+                </div>
+                <button type="submit">Check In</button>
+            </form>
+        </div>
+
+        <div id="message" class="message"></div>
+
+        <div class="link">
+            <a href="dashboard.html">View Attendance Dashboard →</a>
+        </div>
+    </div>
+
+    <script>
+        // TODO: Replace with your actual API Gateway URL after deployment
+        const API_BASE_URL = '<API_BASE_URL>';
+        
+        let html5QrCode;
+
+        // Initialize QR Scanner
+        function initQRScanner() {
+            html5QrCode = new Html5Qrcode("qr-reader");
+            html5QrCode.start(
+                { facingMode: "environment" },
+                {
+                    fps: 10,
+                    qrbox: { width: 250, height: 250 }
+                },
+                onScanSuccess,
+                onScanError
+            ).catch(err => {
+                console.error("QR Scanner initialization failed:", err);
+                showMessage("Camera access denied or not available", "error");
+            });
+        }
+
+        // Handle QR Code Scan Success
+        function onScanSuccess(decodedText, decodedResult) {
+            try {
+                const data = JSON.parse(decodedText);
+                if (data.studentId && data.name) {
+                    checkIn(data.studentId, data.name);
+                    // Stop scanning after successful scan
+                    html5QrCode.stop();
+                } else {
+                    showMessage("Invalid QR code format", "error");
+                }
+            } catch (e) {
+                showMessage("Invalid QR code: " + e.message, "error");
+            }
+        }
+
+        function onScanError(errorMessage) {
+            // Ignore scan errors (happens continuously when no QR code is detected)
+        }
+
+        // Switch between tabs
+        function switchTab(tab) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            
+            if (tab === 'qr') {
+                document.querySelector('.tab:first-child').classList.add('active');
+                document.getElementById('qr-tab').classList.add('active');
+                if (!html5QrCode) {
+                    initQRScanner();
+                } else {
+                    html5QrCode.start(
+                        { facingMode: "environment" },
+                        { fps: 10, qrbox: { width: 250, height: 250 } },
+                        onScanSuccess,
+                        onScanError
+                    );
+                }
+            } else {
+                document.querySelector('.tab:last-child').classList.add('active');
+                document.getElementById('manual-tab').classList.add('active');
+                if (html5QrCode) {
+                    html5QrCode.stop();
+                }
+            }
+        }
+
+        // Manual form submission
+        document.getElementById('checkin-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const studentId = document.getElementById('studentId').value;
+            const name = document.getElementById('name').value;
+            await checkIn(studentId, name);
+        });
+
+        // Check-in function
+        async function checkIn(studentId, name) {
+            try {
+                showMessage("Processing check-in...", "success");
+                
+                const response = await fetch(`${API_BASE_URL}/checkin`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        studentId: studentId,
+                        name: name
+                    })
+                });
+
+                const result = await response.json();
+                
+                if (response.ok) {
+                    showMessage(`✓ Check-in successful for ${name}!`, "success");
+                    document.getElementById('checkin-form').reset();
+                } else if (response.status === 409) {
+                    showMessage("⚠ Already checked in!", "error");
+                } else {
+                    showMessage(`Error: ${result.error || 'Check-in failed'}`, "error");
+                }
+            } catch (error) {
+                showMessage(`Network error: ${error.message}. Please check API_BASE_URL configuration.`, "error");
+                console.error('Check-in error:', error);
+            }
+        }
+
+        // Show message
+        function showMessage(text, type) {
+            const messageEl = document.getElementById('message');
+            messageEl.textContent = text;
+            messageEl.className = `message ${type}`;
+            messageEl.style.display = 'block';
+            
+            setTimeout(() => {
+                messageEl.style.display = 'none';
+            }, 5000);
+        }
+
+        // Initialize QR scanner on page load
+        window.addEventListener('load', () => {
+            initQRScanner();
+        });
+    </script>
+</body>
+</html>
