@@ -9,113 +9,82 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Lambda handler for student check-in endpoint.
+ * Lambda handler for the student check-in endpoint.
  * POST /checkin
- * 
+ *
  * Accepts JSON: { "studentId": "S001", "name": "John Doe", "timestamp": "2025-11-12T10:30:00Z" }
- * timestamp is optional - defaults to current UTC time
- * 
- * Stores in DynamoDB with:
+ * timestamp is optional and defaults to the current UTC time.
+ *
+ * Stored in DynamoDB with:
  * - PK: date#YYYY-MM-DD
- * - SK: student#<studentId>#<timestamp>
- * - Uses conditional put to prevent duplicates
+ * - SK: student#<studentId>
+ * A conditional put allows one check-in per student per day.
+ *
+ * Responses: 200 ok, 400 invalid input, 409 already checked in today, 500 server error.
+ * Error messages from AWS or Java are logged but never returned to the caller.
  */
 public class CheckInHandler implements RequestStreamHandler {
-    
-    private static final String TABLE_NAME = System.getenv("ATT_TABLE");
-    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(ZoneOffset.UTC);
+
     private final DynamoDbClient dynamoDb;
-    
+    private final String tableName;
+
     public CheckInHandler() {
-        this.dynamoDb = Utils.getDynamoDbClient();
+        this(Utils.getDynamoDbClient(), System.getenv("ATT_TABLE"));
     }
-    
+
+    CheckInHandler(DynamoDbClient dynamoDb, String tableName) {
+        this.dynamoDb = dynamoDb;
+        this.tableName = tableName;
+    }
+
     @Override
     public void handleRequest(InputStream input, OutputStream output, Context context) throws IOException {
+        CheckInRequest request;
         try {
-            // Parse API Gateway proxy request
             Map<String, Object> event = Utils.parseJson(input);
-            Map<String, Object> body = Utils.extractBody(event);
-            
-            // Validate required fields
-            if (!body.containsKey("studentId") || !body.containsKey("name")) {
-                Utils.writeJsonResponse(output, 400, 
-                    Utils.createErrorResponse("Missing required fields: studentId and name"));
-                return;
-            }
-            
-            String studentId = body.get("studentId").toString();
-            String name = body.get("name").toString();
-            
-            // Get or generate timestamp
-            String timestamp;
-            if (body.containsKey("timestamp") && body.get("timestamp") != null) {
-                timestamp = body.get("timestamp").toString();
-            } else {
-                timestamp = Instant.now().toString();
-            }
-            
-            // Extract date from timestamp for partition key
-            Instant instant = Instant.parse(timestamp);
-            String date = DATE_FORMATTER.format(instant);
-            
-            // Create DynamoDB keys
-            String pk = "date#" + date;
-            String sk = "student#" + studentId + "#" + timestamp;
-            
-            // Prepare item
+            request = CheckInRequest.from(Utils.extractBody(event), Instant.now());
+        } catch (BadRequestException e) {
+            Utils.writeJsonResponse(output, 400, Utils.createErrorResponse(e.getMessage()));
+            return;
+        } catch (IOException e) {
+            Utils.writeJsonResponse(output, 400, Utils.createErrorResponse("Request body must be a JSON object"));
+            return;
+        }
+
+        try {
             Map<String, AttributeValue> item = new HashMap<>();
-            item.put("PK", AttributeValue.builder().s(pk).build());
-            item.put("SK", AttributeValue.builder().s(sk).build());
-            item.put("studentId", AttributeValue.builder().s(studentId).build());
-            item.put("name", AttributeValue.builder().s(name).build());
-            item.put("timestamp", AttributeValue.builder().s(timestamp).build());
+            item.put("PK", AttributeValue.builder().s(request.partitionKey()).build());
+            item.put("SK", AttributeValue.builder().s(request.sortKey()).build());
+            item.put("studentId", AttributeValue.builder().s(request.studentId()).build());
+            item.put("name", AttributeValue.builder().s(request.name()).build());
+            item.put("timestamp", AttributeValue.builder().s(request.timestamp().toString()).build());
             item.put("status", AttributeValue.builder().s("Present").build());
-            item.put("date", AttributeValue.builder().s(date).build());
-            
-            // Conditional put to avoid duplicates
-            // Check if item with same PK and SK doesn't already exist
-            PutItemRequest putRequest = PutItemRequest.builder()
-                    .tableName(TABLE_NAME)
+            item.put("date", AttributeValue.builder().s(request.date()).build());
+
+            dynamoDb.putItem(PutItemRequest.builder()
+                    .tableName(tableName)
                     .item(item)
                     .conditionExpression("attribute_not_exists(PK) AND attribute_not_exists(SK)")
-                    .build();
-            
-            try {
-                dynamoDb.putItem(putRequest);
-                
-                // Success response
-                Map<String, Object> successData = new HashMap<>();
-                successData.put("studentId", studentId);
-                successData.put("name", name);
-                successData.put("timestamp", timestamp);
-                successData.put("date", date);
-                successData.put("status", "Present");
-                
-                Utils.writeJsonResponse(output, 200, 
-                    Utils.createSuccessResponse("Check-in successful", successData));
-                
-            } catch (ConditionalCheckFailedException e) {
-                // Duplicate check-in attempt
-                Utils.writeJsonResponse(output, 409, 
-                    Utils.createErrorResponse("Duplicate check-in: Student already checked in at this time"));
-                
-            } catch (DynamoDbException e) {
-                context.getLogger().log("DynamoDB error: " + e.getMessage());
-                Utils.writeJsonResponse(output, 500, 
-                    Utils.createErrorResponse("Failed to record attendance: " + e.getMessage()));
-            }
-            
+                    .build());
+
+            Map<String, Object> data = new HashMap<>();
+            data.put("studentId", request.studentId());
+            data.put("name", request.name());
+            data.put("timestamp", request.timestamp().toString());
+            data.put("date", request.date());
+            data.put("status", "Present");
+            Utils.writeJsonResponse(output, 200, Utils.createSuccessResponse("Check-in successful", data));
+
+        } catch (ConditionalCheckFailedException e) {
+            Utils.writeJsonResponse(output, 409,
+                    Utils.createErrorResponse("Duplicate check-in: student already checked in on this date"));
         } catch (Exception e) {
-            context.getLogger().log("Error processing check-in: " + e.getMessage());
-            Utils.writeJsonResponse(output, 500, 
-                Utils.createErrorResponse("Internal server error: " + e.getMessage()));
+            context.getLogger().log("Check-in failed: " + e);
+            Utils.writeJsonResponse(output, 500, Utils.createErrorResponse("Internal server error"));
         }
     }
 }

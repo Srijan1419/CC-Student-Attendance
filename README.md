@@ -1,22 +1,29 @@
 # Attendance System AWS
 
-A serverless cloud-enabled attendance system built with AWS Lambda, API Gateway, and DynamoDB.
+A college project: a serverless attendance system built with AWS Lambda (Java 21), API Gateway and DynamoDB, with two plain HTML pages as the front end.
 
-## Features
-- **Check-in API**: POST endpoint to record student attendance
-- **Report API**: GET endpoint to retrieve attendance records by date
-- **QR Code Scanner**: Frontend web interface for quick check-ins
-- **Dashboard**: View attendance statistics and records
-- **Bulk Upload**: Utility to import attendance data from CSV
+**Status: a learning project with no authentication yet.** Anyone who knows the API URL can record check-ins and read attendance. Do not use it with real student data. I have not deployed it from this repository, so the AWS side is untested here; the Java logic is covered by unit tests with a mocked database.
+
+## What works
+- **Check-in API** (`POST /checkin`): validates input and records one check-in per student per day.
+- **Report API** (`GET /attendance?date=YYYY-MM-DD`): returns every record for the date, reading all pages of DynamoDB results.
+- **QR code scanner page** (`frontend/index.html`) and **dashboard page** (`frontend/dashboard.html`). Student data is shown with `textContent`, never as HTML.
+- **Tools**: a sample data generator and a CSV bulk uploader.
+
+## What does not work yet
+- No authentication or authorisation, and CORS allows any origin.
+- No rate limiting, and a caller can send any timestamp, so they can check in for another date.
+- The front end has no automated tests.
+- The API URL placeholder `<API_BASE_URL>` must be edited by hand in three files after deploying.
 
 ## Architecture
-- **AWS Lambda**: Java 11 functions for business logic
+- **AWS Lambda**: Java 21 functions for business logic
 - **API Gateway**: REST API endpoints
 - **DynamoDB**: NoSQL database with PAY_PER_REQUEST billing
 - **AWS SAM**: Infrastructure as Code
 
 ## Prerequisites
-- Java 11 or higher
+- Java 21 or higher
 - Maven 3.6+
 - AWS CLI configured with credentials
 - AWS SAM CLI
@@ -177,11 +184,13 @@ Record student attendance.
 }
 ```
 
+A student can check in once per UTC day. `studentId` must be 1 to 32 letters, digits, `_` or `-`. `name` must be 1 to 100 characters. `timestamp` must be ISO-8601 if given.
+
 **Responses:**
 - `200 OK`: Check-in successful
-- `409 Conflict`: Duplicate check-in
-- `400 Bad Request`: Invalid input
-- `500 Internal Server Error`: Server error
+- `409 Conflict`: This student already checked in on that date
+- `400 Bad Request`: Invalid input, with a message saying what is wrong
+- `500 Internal Server Error`: Server error. The body says only "Internal server error"; details go to the Lambda logs.
 
 ### GET /attendance?date=YYYY-MM-DD
 Retrieve attendance records for a date.
@@ -207,7 +216,7 @@ Retrieve attendance records for a date.
 
 **Responses:**
 - `200 OK`: Records retrieved
-- `400 Bad Request`: Missing date parameter
+- `400 Bad Request`: Missing, badly formatted or impossible date
 - `500 Internal Server Error`: Server error
 
 ## DynamoDB Table Schema
@@ -216,13 +225,25 @@ Retrieve attendance records for a date.
 
 **Key Schema:**
 - **PK** (Partition Key, String): `date#YYYY-MM-DD`
-- **SK** (Sort Key, String): `student#<studentId>#<timestamp>`
+- **SK** (Sort Key, String): `student#<studentId>` (no timestamp, so there is one item per student per day)
 
 **Attributes:**
 - `studentId`: Student ID
 - `name`: Student name
 - `timestamp`: ISO-8601 timestamp
 - `status`: Attendance status (Present)
+
+## Tests
+
+```bash
+mvn clean package   # compiles, runs the 13 unit tests, builds the JAR
+```
+
+The tests cover input validation, the one-check-in-per-day key, the 400, 409 and 500 responses (including that error details are not returned), and reading more than one page of results. They use a mocked DynamoDB client, so they need no AWS account.
+
+## Upgrading an existing table
+
+The sort key changed from `student#<id>#<timestamp>` to `student#<id>`. Records written by the old version are not found as duplicates by the new one. For a demo table, delete it and let SAM recreate it.
 
 ## Cost Estimation
 - **DynamoDB**: PAY_PER_REQUEST (~$1.25 per million writes, $0.25 per million reads)

@@ -85,15 +85,15 @@ public class Utils {
         if (bodyObj == null) {
             return new HashMap<>();
         }
-        
+
         String bodyStr = bodyObj.toString();
         if (bodyStr.isEmpty()) {
             return new HashMap<>();
         }
-        
+
         return parseJson(bodyStr);
     }
-    
+
     /**
      * Extract query parameters from API Gateway proxy request.
      */
@@ -102,7 +102,13 @@ public class Utils {
         if (queryParams == null) {
             return new HashMap<>();
         }
-        return (Map<String, String>) queryParams;
+        Map<String, String> result = new HashMap<>();
+        for (Map.Entry<?, ?> entry : ((Map<?, ?>) queryParams).entrySet()) {
+            if (entry.getKey() != null && entry.getValue() != null) {
+                result.put(entry.getKey().toString(), entry.getValue().toString());
+            }
+        }
+        return result;
     }
     
     /**
