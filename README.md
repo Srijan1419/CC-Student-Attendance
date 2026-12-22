@@ -2,7 +2,7 @@
 
 A college project: a serverless attendance system built with AWS Lambda (Java 21), API Gateway and DynamoDB, with two plain HTML pages as the front end.
 
-**Status: a learning project with no authentication yet.** Anyone who knows the API URL can record check-ins and read attendance. Do not use it with real student data. I have not deployed it from this repository, so the AWS side is untested here; the Java logic is covered by unit tests with a mocked database.
+**Status: a learning project with no authentication yet.** Anyone who knows the API URL can record check-ins and read attendance. Do not use it with real student data. **Not redeployed to AWS after these changes.** The 13 unit tests use a mocked database (Mockito), not a real DynamoDB table, so nothing here has been checked against real AWS.
 
 ## What works
 - **Check-in API** (`POST /checkin`): validates input and records one check-in per student per day.
