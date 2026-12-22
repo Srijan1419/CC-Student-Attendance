@@ -115,7 +115,7 @@ java BulkUploader attendance_sample.csv
 
 ## 🎯 Key Features
 
-✅ **Java 11** Lambda functions with AWS SDK v2  
+✅ **Java 21** Lambda functions with AWS SDK v2  
 ✅ **DynamoDB** with PAY_PER_REQUEST billing  
 ✅ **API Gateway** REST API endpoints  
 ✅ **QR Code Scanner** for quick check-ins  
@@ -166,7 +166,7 @@ Based on 1000 students, 20 check-ins/day:
 ## 🛠️ Troubleshooting
 
 ### Build fails
-- Verify Java 11+ is installed: `java -version`
+- Verify Java 21+ is installed: `java -version`
 - Verify Maven is installed: `mvn --version`
 
 ### Deployment fails
@@ -190,7 +190,7 @@ See `README.md` for complete documentation including:
 ## 🎓 What Makes This Project Stand Out
 
 1. **Production-Ready Code**: Error handling, logging, validation
-2. **Modern Stack**: Java 11, AWS SDK v2, Serverless architecture
+2. **Modern Stack**: Java 21, AWS SDK v2, Serverless architecture
 3. **Complete Solution**: Frontend, backend, utilities, tests
 4. **Security**: No secrets in code, IAM roles, CORS configured
 5. **Scalability**: Serverless auto-scaling, PAY_PER_REQUEST billing

@@ -273,10 +273,10 @@
             document.getElementById('loading').style.display = 'block';
             document.getElementById('tableContainer').style.display = 'none';
             document.getElementById('chartContainer').style.display = 'none';
-            document.getElementById('message').innerHTML = '';
+            document.getElementById('message').replaceChildren();
 
             try {
-                const response = await fetch(`${API_BASE_URL}/attendance?date=${date}`);
+                const response = await fetch(`${API_BASE_URL}/attendance?date=${encodeURIComponent(date)}`);
                 const data = await response.json();
 
                 if (!response.ok) {
@@ -307,17 +307,19 @@
 
             // Display table
             const tbody = document.getElementById('attendanceBody');
-            tbody.innerHTML = '';
+            tbody.replaceChildren();
 
             records.forEach((record, index) => {
                 const row = tbody.insertRow();
-                row.innerHTML = `
-                    <td>${index + 1}</td>
-                    <td>${record.studentId}</td>
-                    <td>${record.name}</td>
-                    <td>${formatTimestamp(record.timestamp)}</td>
-                    <td><span class="badge present">${record.status}</span></td>
-                `;
+                // textContent, not innerHTML: student data is never parsed as HTML
+                row.insertCell().textContent = index + 1;
+                row.insertCell().textContent = record.studentId;
+                row.insertCell().textContent = record.name;
+                row.insertCell().textContent = formatTimestamp(record.timestamp);
+                const badge = document.createElement('span');
+                badge.className = 'badge present';
+                badge.textContent = record.status;
+                row.insertCell().appendChild(badge);
             });
 
             document.getElementById('tableContainer').style.display = 'block';
@@ -382,7 +384,17 @@
 
         function showMessage(text, type) {
             const messageEl = document.getElementById('message');
-            messageEl.innerHTML = `<div class="message ${type}">${text}</div>`;
+            const box = document.createElement('div');
+            box.className = `message ${type}`;
+            box.textContent = text;
+            messageEl.replaceChildren(box);
+        }
+
+        // Quote every CSV cell, and stop spreadsheets from running cells that start with = + - @
+        function csvCell(value) {
+            let text = String(value ?? '');
+            if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+            return '"' + text.replace(/"/g, '""') + '"';
         }
 
         function exportCSV() {
@@ -395,7 +407,7 @@
             let csv = 'Student ID,Name,Timestamp,Status\n';
             
             currentData.forEach(record => {
-                csv += `${record.studentId},${record.name},${record.timestamp},${record.status}\n`;
+                csv += [record.studentId, record.name, record.timestamp, record.status].map(csvCell).join(',') + '\n';
             });
 
             const blob = new Blob([csv], { type: 'text/csv' });
